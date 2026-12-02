@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import type { Hotel } from '@/api/types/offer'
 import { computeNights, pluralizeNights } from '@/helpers/hotel'
 
-const props = defineProps<{ hotel: Hotel; index: number }>()
+const props = defineProps<{ hotel: Hotel }>()
 
 const currentImage = ref(0)
 
@@ -14,12 +14,12 @@ const currencySymbol: Record<string, string> = {
   TRY: '₺',
 }
 
-function formatPrice(price: number, currency: string): string {
-  return `${price.toLocaleString('ru-RU')} ${currencySymbol[currency] ?? currency}`
+function formatPrice(price: string, currency: string): string {
+  return `${Number(price).toLocaleString('ru-RU')} ${currencySymbol[currency] ?? currency}`
 }
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })
+  return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', timeZone: 'UTC' })
 }
 
 const nightsLabel = computed(() =>
@@ -37,13 +37,6 @@ const nightsLabel = computed(() =>
           :alt="hotel.name"
           class="hotel-card__image"
         />
-        <div class="hotel-card__stars">
-          <v-icon v-for="i in hotel.stars" :key="i" icon="mdi-star" size="small" color="amber" />
-        </div>
-        <div class="hotel-card__dates-badge">
-          {{ formatDate(hotel.checkIn) }} — {{ formatDate(hotel.checkOut) }}
-          <span class="hotel-card__nights">{{ nightsLabel }}</span>
-        </div>
       </div>
       <div v-if="hotel.gallery.length > 1" class="hotel-card__thumbs">
         <div
@@ -63,14 +56,17 @@ const nightsLabel = computed(() =>
       <div class="hotel-card__header">
         <div>
           <h3 class="hotel-card__name">{{ hotel.name }}</h3>
-          <div class="hotel-card__address">
+          <div v-if="hotel.stars > 0" :aria-label="`${hotel.stars} звёзд`">
+            <v-icon v-for="i in hotel.stars" :key="i" icon="mdi-star" size="small" color="amber" />
+          </div>
+          <div v-if="hotel.address" class="hotel-card__address">
             <v-icon icon="mdi-map-marker-outline" size="small" class="mr-1" />
             {{ hotel.address }}
           </div>
         </div>
         <div class="hotel-card__price-block">
           <div class="hotel-card__price">{{ formatPrice(hotel.price, hotel.currency) }}</div>
-          <div v-if="hotel.serviceFee > 0" class="hotel-card__service-fee">
+          <div v-if="Number(hotel.serviceFee) > 0" class="hotel-card__service-fee">
             + сбор {{ formatPrice(hotel.serviceFee, hotel.serviceFeeCurrency ?? hotel.currency) }}
           </div>
         </div>
@@ -78,24 +74,20 @@ const nightsLabel = computed(() =>
 
       <p v-if="hotel.description" class="hotel-card__description">{{ hotel.description }}</p>
 
-      <div class="hotel-card__chips">
-        <v-chip size="small" variant="tonal" color="teal-lighten-1" prepend-icon="mdi-bed-outline">
-          {{ hotel.roomType }}
-        </v-chip>
-        <v-chip v-if="hotel.occupancyType !== ''"
-          size="small"
-          variant="tonal"
-          color="teal-lighten-1"
-          prepend-icon="mdi-silverware-fork-knife"
-          class="ml-2"
-        >
-          {{ hotel.occupancyType }}
-        </v-chip>
-      </div>
+      <p class="hotel-card__stay">
+        {{ formatDate(hotel.checkIn) }} — {{ formatDate(hotel.checkOut) }} · {{ nightsLabel }}
+      </p>
 
-      <div v-if="hotel.roomDescription" class="hotel-card__room-description">
-        <v-icon icon="mdi-door-open" size="small" class="mr-1" />
-        <pre v-html="hotel.roomDescription"></pre>
+      <div v-if="hotel.roomName || hotel.roomDescription || hotel.roomGallery.length" class="hotel-card__room">
+        <v-chip v-if="hotel.roomName" size="small" variant="tonal" color="teal-lighten-1" prepend-icon="mdi-bed-outline">
+          {{ hotel.roomName }}
+        </v-chip>
+        <p v-if="hotel.roomDescription" class="hotel-card__description">{{ hotel.roomDescription }}</p>
+        <div v-if="hotel.roomGallery.length" class="hotel-card__thumbs" aria-label="Фото номера">
+          <a v-for="(image, index) in hotel.roomGallery" :key="index" :href="image.url" target="_blank" rel="noopener noreferrer" class="hotel-card__thumb">
+            <img :src="image.url" :alt="`Фото номера ${index + 1}`" loading="lazy" />
+          </a>
+        </div>
       </div>
 
       <div v-if="hotel.managerComment" class="hotel-card__comment">
@@ -142,38 +134,6 @@ const nightsLabel = computed(() =>
     .hotel-card:hover & {
       transform: scale(1.02);
     }
-  }
-
-  &__stars {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    background: rgba(0, 0, 0, 0.6);
-    border-radius: 8px;
-    padding: 4px 8px;
-    display: flex;
-    gap: 2px;
-  }
-
-  &__dates-badge {
-    position: absolute;
-    bottom: 12px;
-    left: 12px;
-    background: rgba(0, 12, 11, 0.9);
-    border: 1px solid rgba(54, 170, 184, 0.4);
-    border-radius: 8px;
-    padding: 4px 10px;
-    font-size: 13px;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  &__nights {
-    font-size: 11px;
-    color: variables.$color-blue;
-    font-weight: 600;
   }
 
   &__thumbs {
@@ -258,28 +218,19 @@ const nightsLabel = computed(() =>
   }
 
   &__description {
+    white-space: pre-wrap;
     font-size: 13px;
     color: rgba(255, 255, 255, 0.6);
     line-height: 1.6;
     margin-bottom: 12px;
   }
 
-  &__chips {
-    margin-bottom: 12px;
+  &__stay {
+    margin: 12px 0;
   }
 
-  &__room-description {
-    padding: 10px 12px;
-    margin-bottom: 12px;
-    background: rgba(54, 170, 184, 0.07);
-    border-left: 2px solid rgba(54, 170, 184, 0.4);
-    border-radius: 4px;
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.65);
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    line-height: 1.5;
+  &__room {
+    margin-top: 12px;
   }
 
   &__comment {

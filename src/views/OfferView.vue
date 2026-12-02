@@ -59,7 +59,7 @@ const cruiseTotal = computed(() => {
 
 const hotelTotal = computed(() => {
   if (!offer.value) return 0
-  return offer.value.hotels.reduce((sum, ex) => sum + ex.price, 0)
+  return offer.value.hotels.reduce((sum, hotel) => sum + Number(hotel.price), 0)
 })
 
 const flightTotal = computed(() => {
@@ -143,7 +143,7 @@ const additionalServicesTotal = computed(() => {
             :total="fmt(hotelTotal)"
           />
           <div class="offer__cards offer__cards--grid">
-            <HotelCard v-for="(hotel, i) in offer.hotels" :key="i" :hotel="hotel" :index="i" />
+            <HotelCard v-for="(hotel, i) in offer.hotels" :key="hotel.id ?? i" :hotel="hotel" />
           </div>
         </section>
 

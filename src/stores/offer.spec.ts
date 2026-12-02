@@ -1,3 +1,4 @@
+import { blankHotel } from '@/helpers/hotel'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useOfferStore } from './offer'
@@ -120,13 +121,14 @@ describe('offer store', () => {
       mockedOfferApi.create.mockResolvedValueOnce(baseOffer({ uuid: 'uuid-new', title: 'Новый тур' }))
 
       const store = useOfferStore()
-      const result = await store.createOffer({ title: 'Новый тур', flights: [flight] })
+      const result = await store.createOffer({ title: 'Новый тур', flights: [flight], hotels: [] })
 
       expect(mockedOfferApi.create).toHaveBeenCalledWith({
         title: 'Новый тур',
         description: '',
         status: 'draft',
         flights: [flight],
+        hotels: [],
       })
       expect(result?.uuid).toBe('uuid-new')
       expect(store.offers).toHaveLength(1)
@@ -138,7 +140,7 @@ describe('offer store', () => {
       const store = useOfferStore()
       await store.createOffer({ title: 'Тур' })
 
-      expect(mockedOfferApi.create).toHaveBeenCalledWith(expect.objectContaining({ flights: [] }))
+      expect(mockedOfferApi.create).toHaveBeenCalledWith(expect.objectContaining({ flights: [], hotels: [] }))
     })
 
     it('puts the reason from a 400 response into error', async () => {
@@ -171,24 +173,39 @@ describe('offer store', () => {
       store.offers = [baseOffer()]
       store.currentOffer = baseOffer()
 
-      const result = await store.updateOffer('uuid-1', { title: 'Изменённый', flights: [flight] })
+      const result = await store.updateOffer('uuid-1', { title: 'Изменённый', flights: [flight], hotels: [] })
 
       expect(mockedOfferApi.update).toHaveBeenCalledWith('uuid-1', {
         title: 'Изменённый',
         description: '',
         status: undefined,
         flights: [flight],
+        hotels: [],
       })
       expect(result?.title).toBe('Изменённый')
       expect(store.offers[0].title).toBe('Изменённый')
       expect(store.currentOffer?.title).toBe('Изменённый')
     })
 
+    it('передаёт сохранённый отель и полный пустой набор', async () => {
+      mockedOfferApi.update.mockResolvedValue(baseOffer())
+      const store = useOfferStore()
+      const hotel = { ...blankHotel(), id: 7, hotelId: 12, roomCategoryId: 42 }
+      await store.updateOffer('uuid-1', { title: 'Правка', flights: [], hotels: [hotel] })
+      expect(mockedOfferApi.update).toHaveBeenLastCalledWith('uuid-1', expect.objectContaining({
+        hotels: [hotel],
+      }))
+      await store.updateOffer('uuid-1', { flights: [], hotels: [] })
+      expect(mockedOfferApi.update).toHaveBeenLastCalledWith('uuid-1', expect.objectContaining({
+        hotels: [],
+      }))
+    })
+
     it('without a response body sets the general phrase', async () => {
       mockedOfferApi.update.mockRejectedValueOnce(new Error('forbidden'))
 
       const store = useOfferStore()
-      const result = await store.updateOffer('uuid-1', { title: 'x', flights: [] })
+      const result = await store.updateOffer('uuid-1', { title: 'x', flights: [], hotels: [] })
 
       expect(result).toBeNull()
       expect(store.error).toBe('Не удалось сохранить оффер')
@@ -200,7 +217,7 @@ describe('offer store', () => {
       )
 
       const store = useOfferStore()
-      const result = await store.updateOffer('uuid-1', { title: 'x', flights: [flight] })
+      const result = await store.updateOffer('uuid-1', { title: 'x', flights: [flight], hotels: [] })
 
       expect(result).toBeNull()
       expect(store.error).toBe(
@@ -214,7 +231,7 @@ describe('offer store', () => {
       )
 
       const store = useOfferStore()
-      await store.updateOffer('uuid-1', { title: 'x', flights: [flight] })
+      await store.updateOffer('uuid-1', { title: 'x', flights: [flight], hotels: [] })
 
       expect(store.error).toBe('Не удалось сохранить оффер: validation failed (Price)')
     })
