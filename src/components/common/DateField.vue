@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { FieldRule } from '@/helpers/rules'
 
 const props = withDefaults(defineProps<{
   modelValue: string | null | undefined
@@ -11,6 +12,7 @@ const props = withDefaults(defineProps<{
   hideDetails?: boolean
   disabled?: boolean
   clearable?: boolean
+  rules?: FieldRule[]
 }>(), {
   label: '',
   min: null,
@@ -89,6 +91,7 @@ function clear() {
         :density="density"
         :hide-details="hideDetails"
         :disabled="disabled"
+        :rules="rules"
         readonly
         variant="outlined"
         append-inner-icon="mdi-calendar"

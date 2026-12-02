@@ -1,3 +1,118 @@
+import type { DirectoryHotel, RoomCategory } from '@/api/types/hotel'
+import type { Hotel, Image } from '@/api/types/offer'
+
+export const STAR_OPTIONS = [
+  { title: 'Без звёзд', value: 0 },
+  ...[1, 2, 3, 4, 5].map((stars) => ({ title: String(stars), value: stars })),
+]
+
+export function blankHotel(): Hotel {
+  return {
+    hotelId: null,
+    newHotel: null,
+    roomCategoryId: null,
+    newRoomCategory: null,
+    name: '',
+    stars: 3,
+    address: '',
+    description: '',
+    gallery: [],
+    roomName: '',
+    roomDescription: '',
+    roomGallery: [],
+    checkIn: '',
+    checkOut: '',
+    price: '',
+    currency: 'RUB',
+    serviceFee: '',
+    serviceFeeCurrency: null,
+    managerComment: '',
+  }
+}
+
+export function selectHotel(draft: Hotel, hotel: DirectoryHotel | null): void {
+  draft.hotelId = hotel?.id ?? null
+  draft.newHotel = null
+  draft.name = hotel?.name ?? ''
+  draft.stars = hotel?.stars ?? 3
+  draft.address = hotel?.address ?? ''
+  draft.description = hotel?.description ?? ''
+  draft.gallery = (hotel?.photoUrls ?? []).map((url) => ({ url }))
+  selectRoomCategory(draft, null)
+}
+
+export function selectRoomCategory(draft: Hotel, category: RoomCategory | null): void {
+  draft.roomCategoryId = category?.id ?? null
+  draft.newRoomCategory = null
+  draft.roomName = category?.name ?? ''
+  draft.roomDescription = category?.description ?? ''
+  draft.roomGallery = (category?.photoUrls ?? []).map((url) => ({ url }))
+}
+
+export function startNewHotel(draft: Hotel, name: string): void {
+  selectHotel(draft, null)
+  draft.name = name.trim()
+  draft.newHotel = { name: draft.name, stars: draft.stars, address: '', description: '', photoUrls: [] }
+}
+
+export function startNewRoomCategory(draft: Hotel): void {
+  selectRoomCategory(draft, null)
+  draft.newRoomCategory = { name: '', description: '', photoUrls: [] }
+}
+
+function cleanGallery(gallery: Image[]): Image[] {
+  return gallery.map(({ url }) => ({ url: url.trim() })).filter(({ url }) => url !== '')
+}
+
+/** Собирает данные справочника из полей диалога в момент сохранения позиции. */
+export function prepareHotel(draft: Hotel): Hotel {
+  const gallery = cleanGallery(draft.gallery)
+  const roomGallery = cleanGallery(draft.roomGallery)
+  const name = draft.name.trim()
+  const roomName = draft.roomName.trim()
+  return {
+    ...draft,
+    name,
+    gallery,
+    roomGallery,
+    price: draft.price.trim(),
+    serviceFee: draft.serviceFee.trim(),
+    newHotel: draft.newHotel
+      ? { name, stars: draft.stars, address: draft.address, description: draft.description, photoUrls: gallery.map(({ url }) => url) }
+      : null,
+    newRoomCategory: draft.newRoomCategory
+      ? { name: roomName, description: draft.roomDescription, photoUrls: roomGallery.map(({ url }) => url) }
+      : null,
+  }
+}
+
+export function hotelAmountRule(value: unknown): true | string {
+  return (typeof value === 'string' && /^\d{1,10}(\.\d{1,2})?$/.test(value.trim()))
+    || 'Укажите сумму в десятичной записи с точкой'
+}
+
+export function hotelDateRule(value: string): true | string {
+  if (!value) return 'Укажите дату'
+  const date = new Date(value + 'T00:00:00Z')
+  return (!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value)
+    || 'Укажите корректную дату'
+}
+
+export function hotelCheckOutRule(checkIn: string, checkOut: string): true | string {
+  const valid = hotelDateRule(checkOut)
+  if (valid !== true) return valid
+  return (!checkIn || checkOut > checkIn) || 'Выезд должен быть позже заезда'
+}
+
+export function hotelFeeRule(amount: string, currency: string | null): true | string {
+  if (amount.trim()) return hotelAmountRule(amount)
+  return !currency || 'Укажите сумму сбора'
+}
+
+export function hotelFeeCurrencyRule(amount: string, currency: string | null): true | string {
+  return (!amount.trim() || !!currency) || 'Укажите валюту сбора'
+}
+
 /**
  * Считает количество ночей между датами заезда и выезда.
  *

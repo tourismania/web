@@ -3,20 +3,12 @@ import { apiErrorMessage } from '@/api/error'
 import { OfferApi, type OfferListParams } from '@/api/offer'
 import type { Offer } from '@/api/types/offer'
 
-// ─── Доменный контент, которого ещё нет в реальном API ──────────────────────
-//
-// Бэкенд (issue #24, api/docs/swagger/swagger.json) хранит базовые поля оффера
-// (title, description, status, agencyId, createdBy, timestamps) и перелёты —
-// их стор передаёт в OfferApi. Отели/круизы/итд там пока не появились.
-// localStorage-фолбэк для этих полей убран (см. ревью PR #25) — работу с ними
-// переделаем целиком под реальный API отдельной задачей. Тип оставлен как
-// документация структуры, которую предстоит перенести на бэкенд.
+// Поля редактора, которые пока не сохраняются в API.
 export type DomainContent = Pick<
   Offer,
   | 'clients'
   | 'startDate'
   | 'endDate'
-  | 'hotels'
   | 'carRentals'
   | 'cruises'
   | 'excursions'
@@ -77,6 +69,7 @@ export const useOfferStore = defineStore('offer', {
           description: data.description ?? '',
           status: data.status ?? 'draft',
           flights: data.flights ?? [],
+          hotels: data.hotels ?? [],
         })
         this.offers.push(created)
         return created
@@ -89,8 +82,8 @@ export const useOfferStore = defineStore('offer', {
       }
     },
 
-    // flights обязателен: api заменяет весь набор, пропуск поля не должен его стирать.
-    async updateOffer(uuid: string, data: Partial<Offer> & Pick<Offer, 'flights'>): Promise<Offer | null> {
+    // При сохранении редактор передаёт полные наборы перелётов и отелей.
+    async updateOffer(uuid: string, data: Partial<Offer> & Pick<Offer, 'flights' | 'hotels'>): Promise<Offer | null> {
       this.loading = true
       this.error = null
       try {
@@ -99,6 +92,7 @@ export const useOfferStore = defineStore('offer', {
           description: data.description ?? '',
           status: data.status,
           flights: data.flights,
+          hotels: data.hotels,
         })
         const idx = this.offers.findIndex((o) => o.uuid === uuid)
         if (idx !== -1) this.offers[idx] = updated

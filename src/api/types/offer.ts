@@ -1,5 +1,6 @@
 import type { Airline } from './airline'
 import type { Airport } from './airport'
+import type { NewHotel, NewRoomCategory } from './hotel'
 
 // Класс обслуживания сегмента; '' — класс неизвестен («Не указан»).
 export type CabinClass = 'economy' | 'comfort' | 'comfort_plus' | 'business' | ''
@@ -40,21 +41,26 @@ export interface Image {
 }
 
 export interface Hotel {
+  id?: number
+  hotelId: number | null
+  newHotel: NewHotel | null
+  roomCategoryId: number | null
+  newRoomCategory: NewRoomCategory | null
   name: string
-  managerComment?: string
   stars: number
   address: string
   description: string
-  roomType: string
-  roomDescription?: string
-  occupancyType: string
-  price: number
-  currency: Currency
   gallery: Image[]
-  serviceFee: number
-  serviceFeeCurrency?: Currency
-  checkIn: string   // ISO date string
-  checkOut: string  // ISO date string
+  roomName: string
+  roomDescription: string
+  roomGallery: Image[]
+  checkIn: string
+  checkOut: string
+  price: string
+  currency: Currency
+  serviceFee: string
+  serviceFeeCurrency: Currency | null
+  managerComment: string
 }
 
 export interface CarRentalVehicle {

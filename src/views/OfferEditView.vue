@@ -11,9 +11,10 @@ import type {
 } from '@/api/types/offer'
 import DateField from '@/components/common/DateField.vue'
 import DateTimeField from '@/components/common/DateTimeField.vue'
-import { computeNights, pluralizeNights } from '@/helpers/hotel'
+import { blankHotel, computeNights, pluralizeNights } from '@/helpers/hotel'
 import { blankFlight } from '@/helpers/flight'
 import FlightEditDialog from '@/components/offer/FlightEditDialog.vue'
+import HotelEditDialog from '@/components/offer/HotelEditDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,11 +26,7 @@ const tourId = ref<string | null>(null)
 
 const CURRENCIES: Currency[] = ['RUB', 'USD', 'EUR', 'TRY']
 const TRANSPORT_CATEGORIES: TransportCategory[] = ['taxi', 'bus', 'transfer']
-const STARS = [1, 2, 3, 4, 5]
 
-function blankHotel(): Hotel {
-  return { name: '', stars: 3, address: '', description: '', roomType: '', occupancyType: '', price: 0, currency: 'RUB', gallery: [], serviceFee: 0, checkIn: '', checkOut: '',}
-}
 function blankCarRental(): CarRental {
   return { name: '', startLocation: '', endLocation: '', vehicles: [] }
 }
@@ -71,7 +68,7 @@ function blankOffer(): Offer {
 }
 
 const offer = reactive<Offer>(blankOffer())
-// Оффер не загрузился: сохранять нельзя, иначе пустая форма заменит его поля и перелёты.
+// Оффер не загрузился: сохранять нельзя, иначе пустая форма заменит его данные.
 const loadFailed = ref(false)
 
 onMounted(async () => {
@@ -111,6 +108,7 @@ const editingIndex = ref<number | null>(null)
 const flightDialogOpen = ref(false)
 const draftFlight = ref<Flight>(blankFlight())
 
+const hotelDialogOpen = ref(false)
 const draftHotel = ref<Hotel>(blankHotel())
 const draftCarRental = ref<CarRental>(blankCarRental())
 const draftCruise = ref<Cruise>(blankCruise())
@@ -125,7 +123,11 @@ function openAdd(type: DialogType) {
     flightDialogOpen.value = true
     return
   }
-  if (type === 'hotel') draftHotel.value = blankHotel()
+  if (type === 'hotel') {
+    draftHotel.value = blankHotel()
+    hotelDialogOpen.value = true
+    return
+  }
   if (type === 'carRental') draftCarRental.value = blankCarRental()
   if (type === 'cruise') draftCruise.value = blankCruise()
   if (type === 'excursion') draftExcursion.value = blankExcursion()
@@ -141,7 +143,13 @@ function openEdit(type: DialogType, index: number) {
     flightDialogOpen.value = true
     return
   }
-  if (type === 'hotel') draftHotel.value = JSON.parse(JSON.stringify(offer.hotels[index]))
+  if (type === 'hotel') {
+    const hotel = offer.hotels[index]
+    if (!hotel) return
+    draftHotel.value = hotel
+    hotelDialogOpen.value = true
+    return
+  }
   if (type === 'carRental') draftCarRental.value = JSON.parse(JSON.stringify(offer.carRentals[index]))
   if (type === 'cruise') draftCruise.value = JSON.parse(JSON.stringify(offer.cruises[index]))
   if (type === 'excursion') draftExcursion.value = JSON.parse(JSON.stringify(offer.excursions[index]))
@@ -156,12 +164,14 @@ function onFlightSave(flight: Flight) {
   else offer.flights.push(flight)
 }
 
+function onHotelSave(hotel: Hotel) {
+  const idx = editingIndex.value
+  if (idx !== null) offer.hotels[idx] = hotel
+  else offer.hotels.push(hotel)
+}
+
 function saveDialog() {
   const idx = editingIndex.value
-  if (activeDialog.value === 'hotel') {
-    if (idx !== null) offer.hotels[idx] = JSON.parse(JSON.stringify(draftHotel.value))
-    else offer.hotels.push(JSON.parse(JSON.stringify(draftHotel.value)))
-  }
   if (activeDialog.value === 'carRental') {
     if (idx !== null) offer.carRentals[idx] = JSON.parse(JSON.stringify(draftCarRental.value))
     else offer.carRentals.push(JSON.parse(JSON.stringify(draftCarRental.value)))
@@ -200,8 +210,6 @@ function removeVehicle(i: number) { draftCarRental.value.vehicles.splice(i, 1) }
 
 function addCruiseGallery() { draftCruise.value.gallery.push({ url: ''}) }
 function removeCruiseGallery(i: number) { draftCruise.value.gallery.splice(i, 1) }
-function addHotelImage() { draftHotel.value.gallery.push({ url: '' }) }
-function removeHotelImage(i: number) { draftHotel.value.gallery.splice(i, 1) }
 
 async function submitOffer() {
   const data = JSON.parse(JSON.stringify(offer)) as Offer
@@ -508,47 +516,7 @@ async function submitOffer() {
     @save="onFlightSave"
   />
 
-  <!-- ДИАЛОГ: ОТЕЛЬ -->
-  <v-dialog :model-value="activeDialog === 'hotel'" @update:model-value="v => { if (!v) activeDialog = null }" max-width="650" scrollable>
-    <v-card>
-      <v-card-title class="dialog-title"><v-icon class="mr-2">mdi-bed</v-icon>{{ editingIndex !== null ? 'Редактировать' : 'Добавить' }} отель</v-card-title>
-      <v-divider />
-      <v-card-text class="dialog-body">
-        <v-row dense>
-          <v-col class="mt-2" cols="8"><v-text-field v-model="draftHotel.name" label="Название" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="4"><v-select v-model="draftHotel.stars" :items="STARS" label="Звёзды" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="12"><v-text-field v-model="draftHotel.address" label="Адрес" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="12"><v-textarea v-model="draftHotel.description" label="Описание" density="compact" variant="outlined" rows="2" hide-details auto-grow /></v-col>
-          <v-col class="mt-2" cols="6"><v-text-field v-model="draftHotel.roomType" label="Тип номера" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="6"><v-text-field v-model="draftHotel.occupancyType" label="Размещение" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="12"><v-textarea v-model="draftHotel.roomDescription" label="Описание номера" density="compact" variant="outlined" rows="2" hide-details auto-grow /></v-col>
-          <v-col class="mt-2" cols="6"><DateField v-model="draftHotel.checkIn" label="Заезд" /></v-col>
-          <v-col class="mt-2" cols="6"><DateField v-model="draftHotel.checkOut" label="Выезд" :min="draftHotel.checkIn" /></v-col>
-          <v-col class="mt-2" cols="6"><v-text-field v-model.number="draftHotel.price" label="Цена" type="number" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="6"><v-select v-model="draftHotel.currency" :items="CURRENCIES" label="Валюта" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="6"><v-text-field v-model.number="draftHotel.serviceFee" label="Сервисный сбор" type="number" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="6"><v-select v-model="draftHotel.serviceFeeCurrency" :items="CURRENCIES" label="Валюта сбора" density="compact" variant="outlined" hide-details /></v-col>
-          <v-col class="mt-2" cols="12"><v-textarea v-model="draftHotel.managerComment" label="Комментарий менеджера" density="compact" variant="outlined" rows="2" hide-details auto-grow /></v-col>
-        </v-row>
-        <div class="text-caption font-weight-medium mt-3 mb-1">Фотографии</div>
-        <div v-for="(img, i) in draftHotel.gallery" :key="i" class="d-flex align-center ga-2 mb-1">
-          <div class="image-preview" :class="{ 'image-preview--empty': !img.url }">
-            <img v-if="img.url" :src="img.url" alt="превью" @error="(e) => ((e.target as HTMLImageElement).style.display = 'none')" />
-            <v-icon v-else size="20" color="rgba(255,255,255,.35)">mdi-image-outline</v-icon>
-          </div>
-          <v-text-field v-model="img.url" label="URL фото" density="compact" variant="outlined" hide-details class="flex-grow-1" />
-          <v-btn icon size="x-small" variant="text" color="error" @click="removeHotelImage(i)"><v-icon size="14">mdi-delete</v-icon></v-btn>
-        </div>
-        <v-btn size="x-small" variant="text" prepend-icon="mdi-plus" @click="addHotelImage">Добавить фото</v-btn>
-      </v-card-text>
-      <v-divider />
-      <v-card-actions class="pa-3 ga-2">
-        <v-spacer />
-        <v-btn variant="text" @click="activeDialog = null">Отмена</v-btn>
-        <v-btn variant="tonal" @click="saveDialog">Сохранить</v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <HotelEditDialog v-model="hotelDialogOpen" :hotel="draftHotel" @save="onHotelSave" />
 
   <!-- ДИАЛОГ: АРЕНДА АВТО -->
   <v-dialog :model-value="activeDialog === 'carRental'" @update:model-value="v => { if (!v) activeDialog = null }" max-width="600" scrollable>

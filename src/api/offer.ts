@@ -6,13 +6,14 @@ import type {
   Currency,
   Flight,
   FlightSegment,
+  Hotel,
   Offer,
   OfferStatus,
 } from './types/offer'
 
 /**
  * Wire-формат бэкенда (snake_case, числовой id). Бэкенд хранит базовые поля
- * оффера и перелёты — hotels/итд туда пока не входят.
+ * оффера, перелёты и отели.
  *
  * Соглашение об именовании: `*Dto` — приватные интерфейсы, повторяющие
  * сырой JSON бэкенда 1:1 (никогда не экспортируются за пределы файла);
@@ -80,6 +81,30 @@ interface FlightInputDto {
   segments: FlightSegmentInputDto[]
 }
 
+interface HotelFieldsDto {
+  name: string
+  stars: number
+  address: string
+  description: string
+  photo_urls: string[]
+  room_name: string
+  room_description: string
+  room_photo_urls: string[]
+  check_in: string
+  check_out: string
+  price: string
+  currency: Currency
+  service_fee: string | null
+  service_fee_currency: Currency | null
+  manager_comment: string
+}
+
+interface HotelDto extends HotelFieldsDto {
+  id: number
+  hotel_id: number
+  room_category_id: number
+}
+
 interface OfferResponseDto {
   id: number
   uuid: string
@@ -92,6 +117,7 @@ interface OfferResponseDto {
   status: OfferStatus
   // Есть только в карточке: в списке GET /api/v1/offers перелётов нет.
   flights?: FlightDto[]
+  hotels?: HotelDto[]
 }
 
 interface PublicOfferResponseDto {
@@ -103,6 +129,7 @@ interface PublicOfferResponseDto {
   title: string
   description: string
   flights?: FlightDto[]
+  hotels?: HotelDto[]
 }
 
 interface ListOffersResponseDto {
@@ -135,16 +162,13 @@ export interface OfferBasicFields {
   status: OfferStatus
 }
 
-/** Поля записи оффера: базовые и полный набор перелётов, который заменит сохранённый. */
+/** Базовые поля и полные наборы перелётов и отелей оффера. */
 export interface OfferCreateFields extends OfferBasicFields {
   flights: Flight[]
+  hotels: Hotel[]
 }
 
-/**
- * `flights` обязателен намеренно: api заменяет весь набор перелётов, поэтому
- * вызывающий код должен передать его явно и не может стереть перелёты пропуском поля.
- */
-export type OfferUpdateFields = Partial<OfferBasicFields> & Pick<OfferCreateFields, 'flights'>
+export type OfferUpdateFields = Partial<OfferBasicFields> & Pick<OfferCreateFields, 'flights' | 'hotels'>
 
 function mapAirportResponse(dto: AirportDto): Airport {
   return {
@@ -224,12 +248,78 @@ function toFlightInput(flight: Flight): FlightInputDto {
   }
 }
 
+function mapHotelResponse(dto: HotelDto): Hotel {
+  return {
+    id: dto.id,
+    hotelId: dto.hotel_id,
+    newHotel: null,
+    roomCategoryId: dto.room_category_id,
+    newRoomCategory: null,
+    name: dto.name,
+    stars: dto.stars,
+    address: dto.address,
+    description: dto.description,
+    gallery: dto.photo_urls.map((url) => ({ url })),
+    roomName: dto.room_name,
+    roomDescription: dto.room_description,
+    roomGallery: dto.room_photo_urls.map((url) => ({ url })),
+    checkIn: dto.check_in,
+    checkOut: dto.check_out,
+    price: dto.price,
+    currency: dto.currency,
+    serviceFee: dto.service_fee ?? '',
+    serviceFeeCurrency: dto.service_fee_currency,
+    managerComment: dto.manager_comment,
+  }
+}
+
+function toHotelInput(hotel: Hotel) {
+  const fields: HotelFieldsDto = {
+    name: hotel.name,
+    stars: hotel.stars,
+    address: hotel.address,
+    description: hotel.description,
+    photo_urls: hotel.gallery.map(({ url }) => url),
+    room_name: hotel.roomName,
+    room_description: hotel.roomDescription,
+    room_photo_urls: hotel.roomGallery.map(({ url }) => url),
+    check_in: hotel.checkIn,
+    check_out: hotel.checkOut,
+    price: hotel.price.trim(),
+    currency: hotel.currency,
+    service_fee: hotel.serviceFee.trim() || null,
+    service_fee_currency: hotel.serviceFeeCurrency,
+    manager_comment: hotel.managerComment,
+  }
+  const newHotel = hotel.newHotel
+  const newRoom = hotel.newRoomCategory
+  return {
+    ...fields,
+    ...(hotel.id !== undefined ? { id: hotel.id } : {}),
+    ...(newHotel
+      ? { new_hotel: {
+          name: newHotel.name,
+          stars: newHotel.stars,
+          address: newHotel.address,
+          description: newHotel.description,
+          photo_urls: newHotel.photoUrls,
+        } }
+      : { hotel_id: hotel.hotelId }),
+    ...(newRoom
+      ? { new_room_category: {
+          name: newRoom.name,
+          description: newRoom.description,
+          photo_urls: newRoom.photoUrls,
+        } }
+      : { room_category_id: hotel.roomCategoryId }),
+  }
+}
+
 function blankDomainFields() {
   return {
     clients: [],
     startDate: '',
     endDate: '',
-    hotels: [],
     carRentals: [],
     cruises: [],
     excursions: [],
@@ -250,6 +340,7 @@ function mapOfferResponse(dto: OfferResponseDto): Offer {
     updatedAt: dto.updated_at,
     title: dto.title,
     flights: (dto.flights ?? []).map(mapFlightResponse),
+    hotels: (dto.hotels ?? []).map(mapHotelResponse),
     // Остальные доменные поля бэкенд ещё не хранит (см. issue #24).
     ...blankDomainFields(),
   }
@@ -268,6 +359,7 @@ function mapPublicOfferResponse(dto: PublicOfferResponseDto): Offer {
     updatedAt: dto.updated_at,
     title: dto.title,
     flights: (dto.flights ?? []).map(mapFlightResponse),
+    hotels: (dto.hotels ?? []).map(mapHotelResponse),
     ...blankDomainFields(),
   }
 }
@@ -310,6 +402,7 @@ export class OfferApi {
       description: data.description,
       status: data.status,
       flights: data.flights.map(toFlightInput),
+      hotels: data.hotels.map(toHotelInput),
     })
     // POST возвращает только { id, uuid } — дозапрашиваем полную запись
     return OfferApi.getById(response.data.uuid)
@@ -321,6 +414,7 @@ export class OfferApi {
       description: data.description,
       status: data.status,
       flights: data.flights.map(toFlightInput),
+      hotels: data.hotels.map(toHotelInput),
     })
     // PATCH возвращает только { id, uuid } — дозапрашиваем полную запись
     return OfferApi.getById(uuid)

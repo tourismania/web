@@ -4,7 +4,7 @@
 
 ## Project Purpose
 
-SPA-интерфейс платформы Tourismania для управления туристическими предложениями. Позволяет менеджерам создавать, редактировать и просматривать предложения (Offer), включая перелёты, отели, круизы, аренду авто, экскурсии и транспорт. Авторизация через JWT. Базовые поля оффера (`title`/`description`/`status`) и перелёты (`flights`) хранятся в реальном API; остальной доменный контент (`hotels`/итд) бэкенд пока не поддерживает и между перезагрузками не сохраняется (issue [#24](https://github.com/tourismania/web/issues/24)).
+SPA-интерфейс платформы Tourismania для управления туристическими предложениями. Позволяет менеджерам создавать, редактировать и просматривать предложения (Offer), включая перелёты, отели, круизы, аренду авто, экскурсии и транспорт. Авторизация через JWT. Базовые поля оффера (`title`/`description`/`status`) и позиции перелётов (`flights`) и отелей (`hotels`) хранятся в API; остальные позиции бэкенд пока не поддерживает и между перезагрузками не сохраняется (issue [#24](https://github.com/tourismania/web/issues/24)).
 
 **Primary language:** TypeScript  
 **Framework:** Vue 3 + Vite SPA  
@@ -124,7 +124,7 @@ Navigation guard: маршруты с `meta: { requiresAuth: true }` перен�
 
 - `src/stores/auth.ts` — JWT в `localStorage['auth_token']`; actions: `setToken`, `clearToken`
 - `src/stores/user.ts` — `User | null`; `loadCurrentUser()` → `UserApi.fetchCurrentUser`; getters: `isAuthenticated`, `isSuperAdmin`
-- `src/stores/offer.ts` — `offers`, `currentOffer`, `loading`, `error`, `meta: { total, limit, offset }`; actions: `loadOffers(params?)`, `loadOfferById`, `createOffer`, `updateOffer`, `deleteOffer`, `clearCurrentOffer`; getters: `offerById`, `offersCount`. Работает с базовыми полями и перелётами офферов через реальный API; остальной доменный контент (hotels/итд, которых в API ещё нет) нигде не персистится; при ошибке записи `error` содержит причину из ответа api (`apiErrorMessage`), см. [Offer Store: Basic Fields vs Domain Content](#offer-store-basic-fields-vs-domain-content)
+- `src/stores/offer.ts` — `offers`, `currentOffer`, `loading`, `error`, `meta: { total, limit, offset }`; actions: `loadOffers(params?)`, `loadOfferById`, `createOffer`, `updateOffer`, `deleteOffer`, `clearCurrentOffer`; getters: `offerById`, `offersCount`. Работает с базовыми полями, перелётами и отелями через API; остальные позиции, клиенты и даты поездки живут в редакторе; при ошибке записи `error` содержит причину из ответа api (`apiErrorMessage`), см. [Offer Store: Basic Fields vs Domain Content](#offer-store-basic-fields-vs-domain-content)
 - `src/stores/client.ts` — `clients: Client[]`, mock (реального API нет)
 
 ### API Layer (`src/api/`)
@@ -132,9 +132,10 @@ Navigation guard: маршруты с `meta: { requiresAuth: true }` перен�
 - `axios.ts` — **единственный** экземпляр axios. Все API-классы импортируют его. Содержит общий request-interceptor (проставляет `Authorization: Bearer <token>` из `useAuthStore()` для всех запросов) и response-interceptor (на `401` — `clearToken()` + редирект на `/login?redirect=...`). Отдельные API-классы **не должны** вручную добавлять заголовок `Authorization`.
 - `auth.ts` — `Auth` class: `POST /api/login`
 - `user.ts` — `UserApi` class: `GET /api/v1/users/me`
-- `offer.ts` — `OfferApi` class: CRUD `/api/v1/offers` (см. `api/docs/swagger/swagger.json` в репозитории бэкенда); методы `getAll(params?)` (пагинация `limit`/`offset`, фильтры `status`/`createdBy`), `getById`, `getPublicById` (`GET /api/v1/public/offers/{uuid}`, без авторизации, только опубликованные — UI для неё пока не реализован, см. issue [#27](https://github.com/tourismania/web/issues/27)), `create`, `update` (PATCH, частичное обновление базовых полей), `delete`. `create`/`update` всегда отправляют полный набор `flights`, в том числе `[]`: api заменяет его целиком, поэтому в `update` поле `flights` обязательно по типу. Возвращает только те поля, которые реально хранит бэкенд; в списке `getAll` перелётов нет, у таких офферов `flights: []` — для записи используй оффер из `getById`. См. [Offer Store: Basic Fields vs Domain Content](#offer-store-basic-fields-vs-domain-content)
+- `offer.ts` — `OfferApi` class: CRUD `/api/v1/offers` (см. `api/docs/swagger/swagger.json` в репозитории бэкенда); методы `getAll(params?)` (пагинация `limit`/`offset`, фильтры `status`/`createdBy`), `getById`, `getPublicById` (`GET /api/v1/public/offers/{uuid}`, без авторизации, только опубликованные — UI для неё пока не реализован, см. issue [#27](https://github.com/tourismania/web/issues/27)), `create`, `update` (PATCH, частичное обновление базовых полей), `delete`. `create` и `update` отправляют полные наборы `flights` и `hotels`, включая пустые массивы. Карточка содержит оба набора. Для редактирования используй оффер из `getById`. См. [Offer Store: Basic Fields vs Domain Content](#offer-store-basic-fields-vs-domain-content)
 - `airport.ts` — `AirportApi` class: `GET /api/v1/airports` (полнотекстовый поиск); приватные `*Dto` и маппинг в доменный `Airport`, пустой `iata` → `null`
 - `airline.ts` — `AirlineApi` class: `GET /api/v1/airlines` (поиск по справочнику авиакомпаний)
+- `hotel.ts` — `HotelApi`: поиск отелей агентства и чтение категорий выбранного отеля. Новые отели и категории отправляются при сохранении оффера.
 - `error.ts` — `apiErrorMessage(e, fallback)`: `<fallback>: <причина из response.data.error>`, для `validation failed` — с ключами `meta`; без причины в ответе — `fallback`
 
 ---
@@ -163,6 +164,7 @@ Navigation guard: маршруты с `meta: { requiresAuth: true }` перен�
 | `OfferBasicInfoForm.vue` | Форма основных полей предложения |
 | `FlightCard.vue` | Карточка перелёта: таймлайн сегментов, тултипы пересадок; время в пути и ожидание — из ответа api |
 | `FlightEditDialog.vue` | Диалог перелёта: `v-form` с обязательными полями, пересадки; хронологию не проверяет — это делает api |
+| `HotelEditDialog.vue` | Подбор отеля и категории из справочника, редактирование полей позиции |
 | `HotelCard.vue` | Карточка отеля с галереей; nights считает через `computeNights` |
 | `CarRentalCard.vue` | Аренда авто |
 | `CruiseCard.vue` | Круиз с галереей |
@@ -198,7 +200,7 @@ Navigation guard: маршруты с `meta: { requiresAuth: true }` перен�
 
 **Перелёты** — `flights: Flight[]`, хранятся в реальном API.
 
-**Доменные поля** (в бэкенде ещё не реализованы, между перезагрузками страницы не сохраняются — см. [Offer Store: Basic Fields vs Domain Content](#offer-store-basic-fields-vs-domain-content)): `clients: Client[]`, `startDate`, `endDate`, `hotels: Hotel[]`, `carRentals`, `cruises`, `excursions`, `transport`, `additionalServices`.
+**Доменные поля** (в бэкенде ещё не реализованы, между перезагрузками страницы не сохраняются — см. [Offer Store: Basic Fields vs Domain Content](#offer-store-basic-fields-vs-domain-content)): `clients: Client[]`, `startDate`, `endDate`, `carRentals`, `cruises`, `excursions`, `transport`, `additionalServices`.
 
 **Примечание:** отдельного поля `welcomeText` в модели нет — приветственный текст для клиента хранится в `description` (реальное поле API), эти два понятия были объединены по ревью PR #25.
 
@@ -233,13 +235,12 @@ Navigation guard: маршруты с `meta: { requiresAuth: true }` перен�
 
 ## Offer Store: Basic Fields vs Domain Content
 
-Реальный бэкенд (`/api/v1/offers`, см. `api/docs/swagger/swagger.json` в репозитории API) хранит **базовые поля** оффера (`title`, `description`, `status`, `agency_id`, `created_by`, `created_at`, `updated_at`) и **перелёты** (`flights`, только в карточке, в списке их нет). `description` используется на фронте и как приветственный текст для клиента (отдельного `welcomeText` в модели нет — эти два понятия объединены). Полей для остальной доменной модели (`hotels`, `carRentals`, `cruises`, `excursions`, `transport`, `additionalServices`, `clients`, `startDate`, `endDate`) в бэкенде пока нет (issue [#24](https://github.com/tourismania/web/issues/24)).
+Реальный бэкенд (`/api/v1/offers`, см. `api/docs/swagger/swagger.json` в репозитории API) хранит **базовые поля** оффера (`title`, `description`, `status`, `agency_id`, `created_by`, `created_at`, `updated_at`) и **перелёты и отели** (`flights` и `hotels` в карточке). `description` используется на фронте и как приветственный текст для клиента (отдельного `welcomeText` в модели нет — эти два понятия объединены). Полей для остальной доменной модели (`carRentals`, `cruises`, `excursions`, `transport`, `additionalServices`, `clients`, `startDate`, `endDate`) в бэкенде пока нет (issue [#24](https://github.com/tourismania/web/issues/24)).
 
-`src/stores/offer.ts` работает с базовыми полями и перелётами через `OfferApi` — реальный бэкенд, без фолбэка. Ошибки идут в `store.error` + `console.error`; при записи `store.error` содержит причину из ответа api, а редактор остаётся с введёнными данными. Если оффер не загрузился, сохранение в редакторе недоступно: иначе пустая форма заменила бы его поля и перелёты. localStorage-персистенция доменного контента, использовавшаяся ранее, убрана по ревью — остальные доменные поля (`hotels`/итд), приходящие из форм (`OfferEditView`), сейчас нигде не сохраняются между перезагрузками страницы; это осознанный и временный пробел, а не баг.
+`src/stores/offer.ts` работает с базовыми полями, перелётами и отелями через `OfferApi` — реальный бэкенд, без фолбэка. Ошибки идут в `store.error` + `console.error`; при записи `store.error` содержит причину из ответа api, а редактор остаётся с введёнными данными. Если оффер не загрузился, сохранение в редакторе недоступно: иначе пустая форма заменила бы сохранённые данные. localStorage-персистенция доменного контента, использовавшаяся ранее, убрана по ревью — остальные доменные поля (круизы, экскурсии и другие позиции), приходящие из форм (`OfferEditView`), сейчас нигде не сохраняются между перезагрузками страницы; это осознанный и временный пробел, а не баг.
 
 Тип `DomainContent` (в `offer.ts`) оставлен как документация структуры, которую предстоит перенести на бэкенд — сам по себе он больше ни для чего не используется.
 
-**Когда переписывать:** когда бэкенд получит поля для остальной доменной модели — реализовать `hotels`/итд через реальный API целиком (отдельная задача, замена нынешнего пробела, а не текущей localStorage-схемы, которой больше нет).
 
 ---
 

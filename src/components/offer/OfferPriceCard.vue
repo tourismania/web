@@ -36,7 +36,7 @@ const additionalServicesTotal = computed(() =>
 )
 
 const hotelTotal = computed(() => {
-  return props.offer.hotels.reduce((sum, ex) => sum + ex.price, 0)
+  return props.offer.hotels.reduce((sum, hotel) => sum + Number(hotel.price), 0)
 })
 
 const flightTotal = computed(() => {
